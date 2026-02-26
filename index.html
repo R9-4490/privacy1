@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Secure Self-Destruct Message</title>
+<style>
+body{
+    background:#0f172a;
+    color:white;
+    font-family:Arial, sans-serif;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-height:100vh;
+    margin:0;
+    padding:0;
+}
+#logo{
+    font-size:32px; 
+    font-weight:bold; 
+    text-align:center; 
+    margin:20px 0; 
+    color: rgba(186, 85, 211, 0.7); 
+    text-shadow: 0 0 12px rgba(186,85,211,0.8);
+}
+.container{
+    background:#1e293b;
+    padding:20px;
+    border-radius:15px;
+    width:90%;
+    max-width:450px;
+    box-shadow:0 0 20px #000;
+}
+textarea{
+    width:100%;
+    height:120px;
+    border:none;
+    border-radius:10px;
+    padding:10px;
+    resize:none;
+    font-size:16px;
+}
+select{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    border-radius:10px;
+    border:none;
+    font-size:16px;
+    background:#0f172a;
+    color:white;
+}
+button{
+    width:100%;
+    padding:12px;
+    margin-top:10px;
+    border:none;
+    border-radius:10px;
+    background:#2563eb;
+    color:white;
+    font-weight:bold;
+    font-size:16px;
+    cursor:pointer;
+}
+button:hover{
+    background:#1d4ed8;
+}
+.link-box{
+    word-break:break-word;
+    background:#0f172a;
+    padding:10px;
+    border-radius:10px;
+    margin-top:10px;
+    font-size:14px;
+}
+.copy-btn{
+    background:#16a34a;
+}
+.copy-btn:hover{
+    background:#15803d;
+}
+.hidden{display:none;}
+.small-text{
+    font-size:13px;
+    margin-top:5px;
+    color:#94a3b8;
+}
+
+/* Media Queries للشاشات الصغيرة */
+@media (max-width: 480px){
+    #logo{
+        font-size:26px;
+        margin:15px 0;
+    }
+    textarea{
+        height:100px;
+        font-size:14px;
+    }
+    select{
+        font-size:14px;
+        padding:8px;
+    }
+    button{
+        padding:10px;
+        font-size:14px;
+    }
+    .link-box{
+        font-size:13px;
+    }
+}
+</style>
+</head>
+<body>
+
+<div id="logo">R9_4490</div>
+
+<div class="container">
+    <h2>🔐 Secret Message</h2>
+
+    <div id="createSection">
+        <textarea id="message" placeholder="Write your secret message..."></textarea>
+
+        <select id="duration">
+            <option value="1">1 minute</option>
+            <option value="5" selected>5 minutes</option>
+            <option value="10">10 minutes</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 hour</option>
+        </select>
+
+        <button onclick="generateLink()">Generate Secure Link</button>
+
+        <div id="linkResult" class="hidden">
+            <div id="generatedLink" class="link-box"></div>
+            <button class="copy-btn" onclick="copyLink()">Copy Link</button>
+            <div id="copyStatus" class="small-text"></div>
+        </div>
+    </div>
+
+    <div id="viewSection" class="hidden">
+        <p>Message:</p>
+        <div id="decryptedMessage" class="link-box"></div>
+    </div>
+</div>
+
+<script>
+// توليد مفتاح عشوائي
+async function generateKey() {
+    return crypto.getRandomValues(new Uint8Array(32));
+}
+
+// تحويل Array <-> Base64
+function arrayToBase64(arr){ return btoa(String.fromCharCode(...arr)); }
+function base64ToArray(base64){ return Uint8Array.from(atob(base64), c => c.charCodeAt(0)); }
+
+// تشفير الرسالة
+async function encryptMessage(message,keyBytes){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.importKey("raw", keyBytes,{name:"AES-GCM"}, false, ["encrypt"]);
+    const encoded = new TextEncoder().encode(message);
+    const encrypted = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, encoded);
+    return {cipher: arrayToBase64(new Uint8Array(encrypted)), iv: arrayToBase64(iv)};
+}
+
+// فك التشفير
+async function decryptMessage(cipherBase64,ivBase64,keyBase64){
+    const keyBytes = base64ToArray(keyBase64);
+    const iv = base64ToArray(ivBase64);
+    const cipherBytes = base64ToArray(cipherBase64);
+    const key = await crypto.subtle.importKey("raw", keyBytes,{name:"AES-GCM"}, false, ["decrypt"]);
+    const decrypted = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, cipherBytes);
+    return new TextDecoder().decode(decrypted);
+}
+
+// توليد الرابط
+async function generateLink(){
+    const message = document.getElementById("message").value;
+    if(!message) return alert("Write a message first!");
+
+    const key = await generateKey();
+    const keyBase64 = arrayToBase64(key);
+    const encrypted = await encryptMessage(message,key);
+
+    const durationMinutes = parseInt(document.getElementById("duration").value);
+    const expireTime = Date.now() + durationMinutes*60*1000;
+
+    const payload = btoa(JSON.stringify({c:encrypted.cipher,iv:encrypted.iv,k:keyBase64,exp:expireTime}));
+    const url = window.location.origin + window.location.pathname + "#" + payload;
+
+    document.getElementById("generatedLink").innerText = url;
+    document.getElementById("linkResult").classList.remove("hidden");
+    document.getElementById("message").value="";
+}
+
+// نسخ الرابط
+function copyLink(){
+    const linkText = document.getElementById("generatedLink").innerText;
+    navigator.clipboard.writeText(linkText).then(()=>{
+        document.getElementById("copyStatus").innerText="✅ Copied to clipboard!";
+        setTimeout(()=>{document.getElementById("copyStatus").innerText="";},2000);
+    });
+}
+
+// فك الرسالة عند فتح الرابط
+async function checkForMessage(){
+    if(window.location.hash){
+        document.getElementById("createSection").classList.add("hidden");
+        document.getElementById("viewSection").classList.remove("hidden");
+
+        try{
+            const payload = JSON.parse(atob(window.location.hash.substring(1)));
+            const now = Date.now();
+
+            if(payload.exp && now>payload.exp){
+                document.getElementById("decryptedMessage").innerText="⏰ Message expired!";
+            } else {
+                const message = await decryptMessage(payload.c,payload.iv,payload.k);
+                document.getElementById("decryptedMessage").innerText=message;
+            }
+
+            // إزالة الـ hash بعد عرض الرسالة
+            history.replaceState(null,null," ");
+        }catch(e){
+            document.getElementById("decryptedMessage").innerText="Invalid or corrupted message.";
+        }
+    }
+}
+
+checkForMessage();
+</script>
+
+</body>
+</html>
